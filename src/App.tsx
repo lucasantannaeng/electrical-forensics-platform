@@ -41,7 +41,7 @@ export default function App() {
   const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
 
   // Modular Tabs State
-  const [activeTab, setActiveTab] = useState<'oscillography' | 'normative_checklist' | 'fire_causal_nexus'>(
+  const [activeTab, setActiveTab] = useState<'oscillography' | 'normative_checklist' | 'fire_causal_nexus' | 'teardown_3d'>(
     'oscillography'
   );
 
@@ -265,7 +265,7 @@ export default function App() {
 
           <button
             onClick={() => setActiveTab('fire_causal_nexus')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-all font-semibold whitespace-nowrap ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors font-semibold whitespace-nowrap ${
               activeTab === 'fire_causal_nexus'
                 ? 'bg-cyan-950 text-cyan-300 border border-cyan-600/60 shadow-lg shadow-cyan-950/40'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-industrial-800/50'
@@ -275,6 +275,21 @@ export default function App() {
             <span>3. Perícia de Incêndio & Nexo Causal</span>
             <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-700">
               STJ
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('teardown_3d')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors font-semibold whitespace-nowrap ${
+              activeTab === 'teardown_3d'
+                ? 'bg-cyan-950 text-cyan-300 border border-cyan-600/60 shadow-lg shadow-cyan-950/40'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-industrial-800/50'
+            }`}
+          >
+            <Layers className="w-4 h-4 text-cyan-400" />
+            <span>4. Vista Explodida 3D (Disjuntor & Ponto Quente)</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-700">
+              NBR 13752
             </span>
           </button>
         </div>
@@ -422,6 +437,37 @@ export default function App() {
             causalResult={fireCausalResult}
             onChangeEvidence={handleChangeFireEvidence}
           />
+        )}
+
+        {/* TAB 4: 3D EXPLODED-VIEW ELECTROMECHANICAL TEARDOWN SIMULATOR */}
+        {activeTab === 'teardown_3d' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between bg-industrial-900/90 border border-industrial-700/80 rounded-xl p-4">
+              <div>
+                <h2 className="text-sm font-mono font-semibold text-white">
+                  Simulador Pericial 3D em Vista Explodida: Disjuntor, Barramento Cu e Ponto Quente Termográfico
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Inspeção interativa de sub-torque em borne, resistência de contato, câmara de arco e conjunto mecânico (ABNT NBR 13752 / NBR 5410)
+                </p>
+              </div>
+              <a
+                href="/simulators/forensic-teardown.html?mode=electrical"
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-mono text-xs font-semibold transition-colors"
+              >
+                Abrir em Tela Cheia
+              </a>
+            </div>
+            <div className="w-full h-[680px] rounded-xl overflow-hidden border border-industrial-700/80 bg-industrial-950">
+              <iframe
+                src="/simulators/forensic-teardown.html?mode=electrical"
+                title="Simulador Pericial 3D Eletromecânico - NBR 13752"
+                className="w-full h-full border-0"
+              />
+            </div>
+          </div>
         )}
       </main>
 

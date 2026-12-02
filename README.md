@@ -29,6 +29,7 @@ An enterprise-grade B2B White-Label SaaS platform for **automated electrical for
   - Steady-State Normal Operation
 - **Instant Engineering Forensic Report:** Generates structured technical reports ready for PDF printing and JSON export.
 - **Dual Hybrid Architecture (Client-Side & FastAPI):** Autonomous in-browser client-side engine with automatic connection to local/cloud FastAPI backend when online.
+- **Interactive 3D Forensic Teardown Simulator:** Offline Three.js exploded-view simulator (`public/simulators/forensic-teardown.html`) covering mechanical pulley/bearing/wire-rope fatigue and electrical busbar thermographic hotspots.
 
 ---
 

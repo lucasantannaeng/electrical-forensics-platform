@@ -11,7 +11,7 @@ from typing import Dict, List, Tuple, Any
 import struct
 import os
 
-def parse_comtrade_cfg(cfg_content: str) -> Dict[str, Any]:
+def parse_comtrade_cfg(cfg_content: str) -> dict[str, Any]:
     """
     Parse the COMTRADE configuration file (.cfg).
     Returns a dictionary with metadata and channel information.
@@ -124,7 +124,7 @@ def parse_comtrade_cfg(cfg_content: str) -> Dict[str, Any]:
         "time_offset": 0.0
     }
 
-def parse_comtrade_dat(dat_content: bytes, cfg_metadata: Dict[str, Any]) -> Dict[str, Any]:
+def parse_comtrade_dat(dat_content: bytes, cfg_metadata: dict[str, Any]) -> dict[str, Any]:
     """
     Parse the COMTRADE data file (.dat) based on configuration metadata.
     """
@@ -161,7 +161,7 @@ def parse_comtrade_dat(dat_content: bytes, cfg_metadata: Dict[str, Any]) -> Dict
         "analog": analog_data
     }
 
-def calculate_symmetrical_components(phase_a: List[float], phase_b: List[float], phase_c: List[float]) -> Dict[str, Any]:
+def calculate_symmetrical_components(phase_a: list[float], phase_b: list[float], phase_c: list[float]) -> dict[str, Any]:
     """
     Calculate symmetrical components (zero, positive, negative sequence) for three-phase signals.
     """
@@ -213,7 +213,7 @@ def calculate_symmetrical_components(phase_a: List[float], phase_b: List[float],
         "voltageUnbalanceRate": round(vuf, 2)
     }
 
-def calculate_fft(signal: List[float], sampling_rate: float) -> Tuple[List[float], List[float]]:
+def calculate_fft(signal: list[float], sampling_rate: float) -> tuple[list[float], list[float]]:
     n = len(signal)
     if n == 0:
         return [], []
@@ -227,7 +227,7 @@ def calculate_fft(signal: List[float], sampling_rate: float) -> Tuple[List[float
     
     return freqs.tolist(), magnitude.tolist()
 
-def calculate_thd_from_magnitude(magnitude: List[float]) -> float:
+def calculate_thd_from_magnitude(magnitude: list[float]) -> float:
     if len(magnitude) < 2:
         return 0.0
     peak_idx = 1
@@ -242,7 +242,7 @@ def calculate_thd_from_magnitude(magnitude: List[float]) -> float:
     thd = (np.sqrt(harmonic_power) / peak_mag) * 100.0
     return round(float(thd), 2)
 
-def diagnose_fault(rms_a: float, rms_b: float, rms_c: float, sym_comp: Dict[str, Any], thd_a: float, thd_b: float, thd_c: float) -> Dict[str, Any]:
+def diagnose_fault(rms_a: float, rms_b: float, rms_c: float, sym_comp: dict[str, Any], thd_a: float, thd_b: float, thd_c: float) -> dict[str, Any]:
     avg_rms = (rms_a + rms_b + rms_c) / 3 if (rms_a + rms_b + rms_c) > 0 else 1.0
     min_rms = min(rms_a, rms_b, rms_c)
     zero_mag = sym_comp.get("zeroMagAvg", 0)
@@ -294,7 +294,7 @@ def diagnose_fault(rms_a: float, rms_b: float, rms_c: float, sym_comp: Dict[str,
         "recommendation": "No corrective action required. Maintain standard predictive maintenance schedule."
     }
 
-def analyze_comtrade(cfg_content: str, dat_content: bytes, assumed_sample_rate: float = 10000.0) -> Dict[str, Any]:
+def analyze_comtrade(cfg_content: str, dat_content: bytes, assumed_sample_rate: float = 10000.0) -> dict[str, Any]:
     try:
         cfg = parse_comtrade_cfg(cfg_content)
         data = parse_comtrade_dat(dat_content, cfg)

@@ -38,8 +38,8 @@ async def root():
 async def analyze_files(
     comtrade_cfg: UploadFile = File(..., description="Configuration file (.cfg)"),
     comtrade_dat: UploadFile = File(..., description="Oscillogram data file (.dat)"),
-    scada_logs: Optional[UploadFile] = File(None),
-    dga_results: Optional[UploadFile] = File(None)
+    scada_logs: UploadFile | None = File(None),
+    dga_results: UploadFile | None = File(None)
 ):
     """
     Analyze COMTRADE oscillogram files and return symmetrical components, THD, RMS, and automated forensic diagnosis.
@@ -68,7 +68,7 @@ async def get_sample_data():
     sample_dat_path = os.path.join(os.path.dirname(__file__), "sample.dat")
     
     if os.path.exists(sample_cfg_path) and os.path.exists(sample_dat_path):
-        with open(sample_cfg_path, "r", encoding="utf-8") as f:
+        with open(sample_cfg_path, encoding="utf-8") as f:
             cfg = f.read()
         with open(sample_dat_path, "rb") as f:
             dat = f.read()
