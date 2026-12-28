@@ -67,12 +67,14 @@ export default function App() {
     };
   }, [rawAnalysisResult, auditState, fireCausalResult]);
 
-  // Check if FastAPI backend is available on localhost:8000
+  const apiBaseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+  // Check if FastAPI backend is available
   useEffect(() => {
-    fetch('http://localhost:8000/')
+    fetch(`${apiBaseUrl}/`)
       .then(res => (res.ok ? setBackendOnline(true) : setBackendOnline(false)))
       .catch(() => setBackendOnline(false));
-  }, []);
+  }, [apiBaseUrl]);
 
   // Load initial sample COMTRADE on mount
   useEffect(() => {
@@ -99,6 +101,17 @@ export default function App() {
       return;
     }
 
+    const MAX_CFG_BYTES = 5 * 1024 * 1024;
+    const MAX_DAT_BYTES = 25 * 1024 * 1024;
+    if (cfgFile.size > MAX_CFG_BYTES) {
+      alert('O arquivo .cfg excede o limite máximo de 5 MB.');
+      return;
+    }
+    if (datFile.size > MAX_DAT_BYTES) {
+      alert('O arquivo .dat excede o limite máximo de 25 MB.');
+      return;
+    }
+
     setLoading(true);
     try {
       const cfgText = await cfgFile.text();
@@ -110,7 +123,7 @@ export default function App() {
         formData.append('comtrade_cfg', cfgFile);
         formData.append('comtrade_dat', datFile);
 
-        const res = await fetch('http://localhost:8000/analyze', {
+        const res = await fetch(`${apiBaseUrl}/analyze`, {
           method: 'POST',
           body: formData,
         });

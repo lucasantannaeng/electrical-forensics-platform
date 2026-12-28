@@ -1,0 +1,20 @@
+language: en
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+  path_instructions:
+    - path: "backend/**"
+      instructions: "Check IEEE C37.111 COMTRADE parsing bounds, upload size limits, CORS configuration, and FastAPI input validation."
+    - path: "src/**"
+      instructions: "Check XSS sanitization, strict TypeScript typing, and safe handling of electrical telemetry."
+    - path: "supabase/**"
+      instructions: "Check RLS policies and schema integrity."
+chat:
+  auto_reply: true

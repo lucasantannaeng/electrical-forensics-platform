@@ -16,10 +16,20 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# CORS configuration to allow local and cloud frontend origins
+MAX_CFG_BYTES = 5 * 1024 * 1024
+MAX_DAT_BYTES = 25 * 1024 * 1024
+ALLOWED_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
+
+# CORS configuration to allow configured frontend origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -45,19 +55,31 @@ async def analyze_files(
     Analyze COMTRADE oscillogram files and return symmetrical components, THD, RMS, and automated forensic diagnosis.
     """
     try:
-        cfg_content = (await comtrade_cfg.read()).decode('utf-8', errors='replace')
-        dat_content = await comtrade_dat.read()
-        
-        result = analyze_comtrade(cfg_content, dat_content)
-        
+        cfg_bytes = await comtrade_cfg.read()
+        if len(cfg_bytes) > MAX_CFG_BYTES:
+            raise HTTPException(status_code=413, detail="COMTRADE .cfg file exceeds 5 MB limit.")
+        if not cfg_bytes.strip():
+            raise HTTPException(status_code=400, detail="Empty COMTRADE .cfg file.")
+
+        dat_bytes = await comtrade_dat.read()
+        if len(dat_bytes) > MAX_DAT_BYTES:
+            raise HTTPException(status_code=413, detail="COMTRADE .dat file exceeds 25 MB limit.")
+
+        cfg_content = cfg_bytes.decode('utf-8', errors='replace')
+        result = analyze_comtrade(cfg_content, dat_bytes)
+        if result.get("status") == "error":
+            raise HTTPException(status_code=400, detail="Invalid COMTRADE .cfg or .dat content.")
+
         if scada_logs:
             result["scada_logs_provided"] = scada_logs.filename
         if dga_results:
             result["dga_results_provided"] = dga_results.filename
-            
+
         return JSONResponse(content=result)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Internal error during COMTRADE analysis.")
 
 @app.get("/sample-data")
 async def get_sample_data():

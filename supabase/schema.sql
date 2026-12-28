@@ -121,27 +121,68 @@ alter table scada_logs enable row level security;
 alter table dga_results enable row level security;
 alter table reports enable row level security;
 
+-- Helper: tenant of the currently authenticated user
+create or replace function current_tenant_id() returns uuid
+language sql stable security definer set search_path = public as $$
+  select tenant_id from users where id = auth.uid();
+$$;
+
 -- Policies: Users can only access data belonging to their own tenant
 create policy "Tenants isolation policy" on tenants
-  for all using (true);
+  for select using (id = current_tenant_id());
 
 create policy "Users tenant isolation" on users
-  for all using (tenant_id = nullif(current_setting('app.current_tenant', true), '')::uuid);
+  for select using (tenant_id = current_tenant_id());
+
+create policy "Users update self" on users
+  for update using (id = auth.uid())
+  with check (
+    id = auth.uid()
+    and tenant_id = current_tenant_id()
+    and role = (select u.role from users u where u.id = auth.uid())
+  );
+
+create or replace function prevent_user_tenant_role_escalation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public as $$
+begin
+  if auth.uid() is not null and (
+    NEW.tenant_id is distinct from OLD.tenant_id
+    or NEW.role is distinct from OLD.role
+  ) then
+    raise exception 'Cannot modify tenant_id or role';
+  end if;
+  return NEW;
+end;
+$$;
+
+create trigger prevent_user_tenant_role_escalation
+  before update on users
+  for each row
+  execute function prevent_user_tenant_role_escalation();
 
 create policy "Investigations tenant isolation" on investigations
-  for all using (tenant_id = nullif(current_setting('app.current_tenant', true), '')::uuid);
+  for all using (tenant_id = current_tenant_id())
+  with check (tenant_id = current_tenant_id());
 
 create policy "COMTRADE files tenant isolation" on comtrade_files
-  for all using (tenant_id = nullif(current_setting('app.current_tenant', true), '')::uuid);
+  for all using (tenant_id = current_tenant_id())
+  with check (tenant_id = current_tenant_id());
 
 create policy "Analysis results tenant isolation" on analysis_results
-  for all using (tenant_id = nullif(current_setting('app.current_tenant', true), '')::uuid);
+  for all using (tenant_id = current_tenant_id())
+  with check (tenant_id = current_tenant_id());
 
 create policy "SCADA logs tenant isolation" on scada_logs
-  for all using (tenant_id = nullif(current_setting('app.current_tenant', true), '')::uuid);
+  for all using (tenant_id = current_tenant_id())
+  with check (tenant_id = current_tenant_id());
 
 create policy "DGA results tenant isolation" on dga_results
-  for all using (tenant_id = nullif(current_setting('app.current_tenant', true), '')::uuid);
+  for all using (tenant_id = current_tenant_id())
+  with check (tenant_id = current_tenant_id());
 
 create policy "Reports tenant isolation" on reports
-  for all using (tenant_id = nullif(current_setting('app.current_tenant', true), '')::uuid);
+  for all using (tenant_id = current_tenant_id())
+  with check (tenant_id = current_tenant_id());

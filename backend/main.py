@@ -37,16 +37,26 @@ def parse_comtrade_cfg(cfg_content: str) -> dict[str, Any]:
         version = 0
     
     # Third line: Number of analog and digital channels
+    if len(lines) < 3:
+        raise ValueError("Invalid COMTRADE configuration file: missing header lines")
     parts2 = [part.strip() for part in lines[2].split(',')]
     try:
         num_analog = int(parts2[0].replace('A', '').replace('a', '')) if len(parts2) > 0 else 0
-    except ValueError:
-        num_analog = 0
+    except ValueError as exc:
+        raise ValueError("Invalid COMTRADE analog channel count") from exc
+    if num_analog <= 0:
+        raise ValueError("COMTRADE configuration must define at least one analog channel")
     try:
         num_digital = int(parts2[1].replace('D', '').replace('d', '')) if len(parts2) > 1 else 0
     except ValueError:
         num_digital = 0
-    
+
+    def _try_float(val: str) -> float | None:
+        try:
+            return float(val)
+        except ValueError:
+            return None
+
     # Analog channel definitions
     analog_channels = []
     start_idx = 3
@@ -55,7 +65,38 @@ def parse_comtrade_cfg(cfg_content: str) -> dict[str, Any]:
         if line_idx >= len(lines):
             break
         parts = [part.strip().strip('"') for part in lines[line_idx].split(',')]
-        if len(parts) >= 6:
+        if len(parts) >= 6 and parts[0].isdigit():
+            channel_id = parts[1] or f"CH{i+1}"
+            phase = parts[2]
+            mult_4 = _try_float(parts[4])
+            if mult_4 is not None:
+                # 12-field IEEE C37.111 (without ccbm): An,ch_id,ph,uu,a,b,...
+                channel_type = parts[3] or "V"
+                unit = parts[3] or "V"
+                multiplier = mult_4
+                offset = _try_float(parts[5]) if len(parts) > 5 else None
+                offset = offset if offset is not None else 0.0
+            elif len(parts) >= 7 and _try_float(parts[5]) is not None:
+                # 13-field IEEE C37.111 (with ccbm): An,ch_id,ph,ccbm,uu,a,b,...
+                channel_type = parts[3]
+                unit = parts[4]
+                multiplier = float(parts[5])
+                offset = _try_float(parts[6]) if len(parts) > 6 else None
+                offset = offset if offset is not None else 0.0
+            else:
+                channel_type = parts[3] if len(parts) > 3 else "V"
+                unit = "V"
+                multiplier = 1.0
+                offset = 0.0
+            analog_channels.append({
+                "id": channel_id,
+                "phase": phase,
+                "type": channel_type,
+                "unit": unit,
+                "multiplier": multiplier,
+                "offset": offset
+            })
+        elif len(parts) >= 6:
             channel_id = parts[0]
             phase = parts[1]
             channel_type = parts[2]
@@ -168,49 +209,67 @@ def calculate_symmetrical_components(phase_a: list[float], phase_b: list[float],
     n = min(len(phase_a), len(phase_b), len(phase_c))
     if n == 0:
         return {"zero": [], "positive": [], "negative": [], "zeroMagAvg": 0, "posMagAvg": 0, "negMagAvg": 0, "voltageUnbalanceRate": 0}
-    
-    # Complex operator a = e^(j*120°)
-    a = complex(-0.5, np.sqrt(3)/2)
+
+    arr_a = np.asarray(phase_a[:n], dtype=float)
+    arr_b = np.asarray(phase_b[:n], dtype=float)
+    arr_c = np.asarray(phase_c[:n], dtype=float)
+
+    # Complex operator a = e^(j*2*pi/3)
+    a = complex(np.exp(1j * 2 * np.pi / 3))
     a2 = a * a
-    
-    zero_seq = []
-    pos_seq = []
-    neg_seq = []
-    
-    sum_mag0 = 0.0
-    sum_mag1 = 0.0
-    sum_mag2 = 0.0
-    
-    for i in range(n):
-        Va = complex(phase_a[i], 0)
-        Vb = complex(phase_b[i], 0)
-        Vc = complex(phase_c[i], 0)
-        
-        V0 = (Va + Vb + Vc) / 3
-        V1 = (Va + a*Vb + a2*Vc) / 3
-        V2 = (Va + a2*Vb + a*Vc) / 3
-        
-        zero_seq.append(V0)
-        pos_seq.append(V1)
-        neg_seq.append(V2)
-        
-        sum_mag0 += abs(V0)
-        sum_mag1 += abs(V1)
-        sum_mag2 += abs(V2)
-    
-    zero_avg = sum_mag0 / n
-    pos_avg = sum_mag1 / n
-    neg_avg = sum_mag2 / n
-    vuf = (neg_avg / pos_avg * 100) if pos_avg > 0 else 0.0
-    
+
+    fft_a = fft.fft(arr_a)
+    fft_b = fft.fft(arr_b)
+    fft_c = fft.fft(arr_c)
+
+    if n >= 2:
+        pos_bins = n // 2 + 1
+        combined_mag = np.abs(fft_a[1:pos_bins]) + np.abs(fft_b[1:pos_bins]) + np.abs(fft_c[1:pos_bins])
+        k_fund = 1 + int(np.argmax(combined_mag))
+        scale = np.sqrt(2.0) / n
+        Va = complex(fft_a[k_fund] * scale)
+        Vb = complex(fft_b[k_fund] * scale)
+        Vc = complex(fft_c[k_fund] * scale)
+    else:
+        Va = complex(arr_a[0], 0.0)
+        Vb = complex(arr_b[0], 0.0)
+        Vc = complex(arr_c[0], 0.0)
+
+    V0 = (Va + Vb + Vc) / 3.0
+    V1 = (Va + a * Vb + a2 * Vc) / 3.0
+    V2 = (Va + a2 * Vb + a * Vc) / 3.0
+
+    zero_avg = abs(V0)
+    pos_avg = abs(V1)
+    neg_avg = abs(V2)
+    vuf = (neg_avg / pos_avg * 100.0) if pos_avg > 0 else 0.0
+
+    # Complex analytic time series via positive-frequency FFT (Hilbert-style)
+    h = np.zeros(n)
+    if n % 2 == 0:
+        h[0] = 1.0
+        h[n // 2] = 1.0
+        h[1 : n // 2] = 2.0
+    else:
+        h[0] = 1.0
+        h[1 : (n + 1) // 2] = 2.0
+
+    va_analytic = fft.ifft(fft_a * h)
+    vb_analytic = fft.ifft(fft_b * h)
+    vc_analytic = fft.ifft(fft_c * h)
+
+    zero_seq = [complex(z) for z in ((va_analytic + vb_analytic + vc_analytic) / 3.0)]
+    pos_seq = [complex(z) for z in ((va_analytic + a * vb_analytic + a2 * vc_analytic) / 3.0)]
+    neg_seq = [complex(z) for z in ((va_analytic + a2 * vb_analytic + a * vc_analytic) / 3.0)]
+
     return {
         "zero": zero_seq,
         "positive": pos_seq,
         "negative": neg_seq,
-        "zeroMagAvg": round(zero_avg, 2),
-        "posMagAvg": round(pos_avg, 2),
-        "negMagAvg": round(neg_avg, 2),
-        "voltageUnbalanceRate": round(vuf, 2)
+        "zeroMagAvg": round(float(zero_avg), 2),
+        "posMagAvg": round(float(pos_avg), 2),
+        "negMagAvg": round(float(neg_avg), 2),
+        "voltageUnbalanceRate": round(float(vuf), 2)
     }
 
 def calculate_fft(signal: list[float], sampling_rate: float) -> tuple[list[float], list[float]]:
@@ -304,7 +363,6 @@ def analyze_comtrade(cfg_content: str, dat_content: bytes, assumed_sample_rate: 
         channel_ids = list(analog.keys())
         
         if len(channel_ids) >= 3:
-            channel_ids.sort()
             phase_a = analog[channel_ids[0]]
             phase_b = analog[channel_ids[1]]
             phase_c = analog[channel_ids[2]]
